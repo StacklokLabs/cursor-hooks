@@ -2,109 +2,30 @@
 # ToolHive MCP Governance Hook for Cursor
 # Only allows MCP calls to servers managed by ToolHive
 #
-# It compares *normalized origins* (scheme://host[:port]) so that:
-#   - http://127.0.0.1:8080/... matches http://localhost:8080/...
-#   - http://[::1]:8080 matches http://localhost:8080
-
+# Normalizes loopback addresses (127.*, ::1, 0.0.0.0) to localhost for matching.
+# Full URL (including path) is compared.
 
 # ----------------------------
-# normalize_origin
+# normalize_url
 # ----------------------------
-# Takes an input URL and returns a canonical "origin" string:
-#   scheme://host[:port]
-#
-# Normalizations performed:
-#   1) Lowercase scheme + host (HTTP://LOCALHOST -> http://localhost)
-#   2) Strip any userinfo: user:pass@host -> host
-#   3) Ignore path/query/fragment (we only compare origin)
-#   4) Normalize loopback hosts to "localhost":
-#        - 127.0.0.0/8 (127.*)
-#        - ::1 (IPv6 loopback)
-#        - localhost
-#        - 0.0.0.0 (OPTIONAL; treated as localhost here)
-#   5) Drop default ports:
-#        - http:80
-#        - https:443
-#
-# If the URL is missing scheme:// or can't be parsed, returns empty string.
-normalize_origin() {
-    local input="$1"
+# Normalizes loopback hosts to "localhost" while preserving the rest of the URL.
+# Returns empty string if URL doesn't have a scheme://.
+normalize_url() {
+    local url="$1"
 
-    # Remove CR/LF if present (sometimes JSON payloads include them)
-    input="${input//$'\r'/}"
-    input="${input//$'\n'/}"
-
-    # Require scheme://... (we don't try to guess schemes)
-    local scheme rest
-    scheme="${input%%://*}"
-    rest="${input#*://}"
-    if [[ "$scheme" == "$input" || -z "$scheme" || -z "$rest" ]]; then
+    # Require scheme://
+    if [[ "$url" != *"://"* ]]; then
         echo ""
         return 0
     fi
 
-    # Lowercase the scheme (HTTP -> http)
-    scheme="$(printf '%s' "$scheme" | tr '[:upper:]' '[:lower:]')"
+    # Replace loopback variants with localhost
+    # 127.0.0.0/8 (any 127.x.x.x), [::1], 0.0.0.0
+    url=$(echo "$url" | sed -E 's/127\.[0-9]+\.[0-9]+\.[0-9]+/localhost/g')
+    url="${url//\[::1\]/localhost}"
+    url="${url//0.0.0.0/localhost}"
 
-    # Strip userinfo if present: user:pass@host:port -> host:port
-    # If there's no '@', this is a no-op.
-    rest="${rest#*@}"
-
-    # Authority is the part before the first '/', '?', or '#'
-    local authority="${rest%%/*}"
-    authority="${authority%%\?*}"
-    authority="${authority%%\#*}"
-
-    local host port
-
-    if [[ "$authority" == \[*\]* ]]; then
-        # Bracketed IPv6 literal:
-        #   [::1]:8080
-        #   [fe80::1]
-        #
-        # host = inside brackets, port = optional :PORT after bracket
-        host="${authority%%]*}"
-        host="${host#\[}"
-        local after="${authority#*]}"
-        if [[ "$after" == :* ]]; then
-            port="${after#:}"
-        else
-            port=""
-        fi
-    else
-        # Hostname/IPv4:
-        #   localhost:8080
-        #   127.0.0.1:8080
-        #   example.com
-        host="${authority%%:*}"
-        if [[ "$authority" == *:* ]]; then
-            port="${authority#*:}"
-        else
-            port=""
-        fi
-    fi
-
-    # Lowercase host for canonical form
-    host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
-
-    # Normalize loopback-ish hosts to localhost
-    # NOTE: 0.0.0.0 is often used as "bind all interfaces"; if you do NOT want
-    # it treated as localhost, remove the "$host" == "0.0.0.0" check below.
-    if [[ "$host" == "localhost" || "$host" == "::1" || "$host" == "0.0.0.0" || "$host" =~ ^127\. ]]; then
-        host="localhost"
-    fi
-
-    # Drop default ports so http://localhost and http://localhost:80 compare equal
-    if [[ "$scheme" == "http" && "$port" == "80" ]] || [[ "$scheme" == "https" && "$port" == "443" ]]; then
-        port=""
-    fi
-
-    # Build normalized origin
-    if [[ -n "$port" ]]; then
-        echo "${scheme}://${host}:${port}"
-    else
-        echo "${scheme}://${host}"
-    fi
+    echo "$url"
 }
 
 # ----------------------------
@@ -115,25 +36,22 @@ INPUT=$(cat)
 # Extract the URL from the incoming MCP call
 CALL_URL=$(echo "$INPUT" | jq -r '.url // empty')
 
-# Normalize call URL to origin (scheme://host[:port])
-CALL_ORIGIN=$(normalize_origin "$CALL_URL")
+# Normalize call URL (loopback addresses -> localhost)
+CALL_NORMALIZED=$(normalize_url "$CALL_URL")
 
-# Get the list of allowed URLs from ToolHive (raw list, one per line)
+# Get the list of allowed URLs from ToolHive
 TOOLHIVE_URLS=$(thv list --format json 2>/dev/null | jq -r '.[].url // empty')
 
 # ----------------------------
-# Compare normalized origins
+# Compare normalized URLs
 # ----------------------------
-# We compare *origin only* (not path). This avoids mismatches like:
-#   http://127.0.0.1:8080/mcp vs http://localhost:8080
-# If you *need* path-level matching, we'd change normalize_origin to keep path too.
 ALLOWED=false
 while IFS= read -r url; do
     [ -z "$url" ] && continue
 
-    TOOL_ORIGIN=$(normalize_origin "$url")
+    TOOL_NORMALIZED=$(normalize_url "$url")
 
-    if [ -n "$CALL_ORIGIN" ] && [ "$CALL_ORIGIN" = "$TOOL_ORIGIN" ]; then
+    if [ -n "$CALL_NORMALIZED" ] && [ "$CALL_NORMALIZED" = "$TOOL_NORMALIZED" ]; then
         ALLOWED=true
         break
     fi
