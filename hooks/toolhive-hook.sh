@@ -6,12 +6,13 @@
 # Full URL (including path) is compared.
 
 # ----------------------------
-# Logging helper (writes to file)
+# Logging helper (no-op by default, uncomment to enable)
 # ----------------------------
-LOGFILE="$HOME/toolhive-hook.log"
-log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOGFILE"
-}
+# LOGFILE="$HOME/toolhive-hook.log"
+# log() {
+#     echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" >> "$LOGFILE"
+# }
+log() { :; }
 
 log "=== Hook started ==="
 
