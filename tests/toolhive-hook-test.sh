@@ -24,11 +24,14 @@ cat > "$TMPDIR/thv" <<'EOF'
 #!/bin/bash
 # Fake ToolHive CLI for tests
 if [[ "$1" == "list" ]]; then
+  # Simulate version warning that real thv outputs
+  echo "A new version of ToolHive is available: v0.6.17"
+  echo "Currently running: v0.6.16"
   cat <<JSON
 [
-  { "url": "http://localhost:8080/sse" },
-  { "url": "http://localhost:8081/mcp" },
-  { "url": "https://example.com" }
+  { "name": "mkp", "url": "http://localhost:8080/sse" },
+  { "name": "fetch", "url": "http://localhost:8081/mcp" },
+  { "name": "github", "url": "https://example.com" }
 ]
 JSON
 else
@@ -218,6 +221,136 @@ run_test \
 run_test \
   "http on https-only server denied" \
   '{ "tool_name": "test", "url": "http://example.com" }' \
+  "deny"
+
+# ----------------------------
+# Tests: Command with user-XXX prefix (ToolHive server name matching)
+# ----------------------------
+
+run_test \
+  "user-mkp matches ToolHive server 'mkp'" \
+  '{ "tool_name": "list_resources", "command": "user-mkp" }' \
+  "allow"
+
+run_test \
+  "user-fetch matches ToolHive server 'fetch'" \
+  '{ "tool_name": "test", "command": "user-fetch" }' \
+  "allow"
+
+run_test \
+  "user-github matches ToolHive server 'github'" \
+  '{ "tool_name": "test", "command": "user-github" }' \
+  "allow"
+
+run_test \
+  "user-unknown does not match any ToolHive server" \
+  '{ "tool_name": "test", "command": "user-unknown" }' \
+  "deny"
+
+run_test \
+  "user-MKP case mismatch denied (case-sensitive)" \
+  '{ "tool_name": "test", "command": "user-MKP" }' \
+  "deny"
+
+run_test \
+  "user-mkp2 does not match 'mkp' (exact match required)" \
+  '{ "tool_name": "test", "command": "user-mkp2" }' \
+  "deny"
+
+run_test \
+  "user-mk partial name does not match 'mkp'" \
+  '{ "tool_name": "test", "command": "user-mk" }' \
+  "deny"
+
+run_test \
+  "user- with empty name denied" \
+  '{ "tool_name": "test", "command": "user-" }' \
+  "deny"
+
+# ----------------------------
+# Tests: Command without user- prefix (plain commands allowed)
+# ----------------------------
+
+run_test \
+  "plain command 'mkp' allowed (no user- prefix)" \
+  '{ "tool_name": "test", "command": "mkp" }' \
+  "allow"
+
+run_test \
+  "plain command 'some-tool' allowed" \
+  '{ "tool_name": "test", "command": "some-tool" }' \
+  "allow"
+
+run_test \
+  "plain command 'random' allowed" \
+  '{ "tool_name": "test", "command": "random" }' \
+  "allow"
+
+run_test \
+  "plain command 'User-mkp' allowed (User != user)" \
+  '{ "tool_name": "test", "command": "User-mkp" }' \
+  "allow"
+
+run_test \
+  "plain command 'USER-mkp' allowed (uppercase)" \
+  '{ "tool_name": "test", "command": "USER-mkp" }' \
+  "allow"
+
+# ----------------------------
+# Tests: URL takes precedence over command
+# ----------------------------
+
+run_test \
+  "URL provided with command - URL matching used (allow)" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/sse", "command": "user-unknown" }' \
+  "allow"
+
+run_test \
+  "URL provided with command - URL matching used (deny)" \
+  '{ "tool_name": "test", "url": "http://evil.com/sse", "command": "user-mkp" }' \
+  "deny"
+
+# ----------------------------
+# Tests: Edge cases for command field
+# ----------------------------
+
+run_test \
+  "empty command field denied" \
+  '{ "tool_name": "test", "command": "" }' \
+  "deny"
+
+run_test \
+  "missing both url and command denied" \
+  '{ "tool_name": "test" }' \
+  "deny"
+
+run_test \
+  "command with spaces denied" \
+  '{ "tool_name": "test", "command": "user-my server" }' \
+  "deny"
+
+run_test \
+  "command user-user-mkp extracts 'user-mkp' (not a ToolHive name)" \
+  '{ "tool_name": "test", "command": "user-user-mkp" }' \
+  "deny"
+
+# ----------------------------
+# Tests: URL field takes precedence (even without scheme)
+# ----------------------------
+
+run_test \
+  "url field without scheme denied (no match)" \
+  '{ "tool_name": "test", "url": "localhost:8080/sse" }' \
+  "deny"
+
+run_test \
+  "url field without scheme denied even with valid command" \
+  '{ "tool_name": "test", "url": "not-a-url", "command": "mkp" }' \
+  "deny"
+
+run_test \
+  "url field without scheme denied even with user-XXX command" \
+  '{ "tool_name": "test", "url": "not-a-url", "command": "user-mkp" }' \
   "deny"
 
 # ----------------------------
