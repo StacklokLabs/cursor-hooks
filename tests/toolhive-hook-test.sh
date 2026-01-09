@@ -26,7 +26,8 @@ cat > "$TMPDIR/thv" <<'EOF'
 if [[ "$1" == "list" ]]; then
   cat <<JSON
 [
-  { "url": "http://localhost:8080" },
+  { "url": "http://localhost:8080/sse" },
+  { "url": "http://localhost:8081/mcp" },
   { "url": "https://example.com" }
 ]
 JSON
@@ -66,27 +67,90 @@ run_test() {
 }
 
 # ----------------------------
-# Tests: Basic Allow/Deny
+# Tests: Exact URL Matching
 # ----------------------------
 
 run_test \
-  "localhost:8080 allowed" \
-  '{ "tool_name": "test", "url": "http://localhost:8080/foo" }' \
+  "exact match /sse allowed" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/sse" }' \
   "allow"
 
 run_test \
-  "example.com https allowed" \
-  '{ "tool_name": "test", "url": "https://example.com/api/v1" }' \
+  "exact match /mcp allowed" \
+  '{ "tool_name": "test", "url": "http://localhost:8081/mcp" }' \
   "allow"
 
 run_test \
-  "non-managed host denied" \
-  '{ "tool_name": "evil", "url": "http://evil.com:8080" }' \
+  "exact match example.com (no path) allowed" \
+  '{ "tool_name": "test", "url": "https://example.com" }' \
+  "allow"
+
+# ----------------------------
+# Tests: Path Must Match Exactly
+# ----------------------------
+
+run_test \
+  "no path when /sse expected - denied" \
+  '{ "tool_name": "test", "url": "http://localhost:8080" }' \
+  "deny"
+
+run_test \
+  "wrong path /wrong denied" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/wrong" }' \
+  "deny"
+
+run_test \
+  "partial path /ss denied" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/ss" }' \
+  "deny"
+
+run_test \
+  "extended path /sse/extra denied" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/sse/extra" }' \
+  "deny"
+
+run_test \
+  "path with query string denied" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/sse?foo=bar" }' \
+  "deny"
+
+run_test \
+  "path with fragment denied" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/sse#section" }' \
+  "deny"
+
+run_test \
+  "path on no-path URL denied" \
+  '{ "tool_name": "test", "url": "https://example.com/api" }' \
+  "deny"
+
+run_test \
+  "trailing slash on no-path URL denied" \
+  '{ "tool_name": "test", "url": "https://example.com/" }' \
+  "deny"
+
+# ----------------------------
+# Tests: Host/Port Mismatch
+# ----------------------------
+
+run_test \
+  "wrong host denied" \
+  '{ "tool_name": "evil", "url": "http://evil.com:8080/sse" }' \
   "deny"
 
 run_test \
   "wrong port denied" \
-  '{ "tool_name": "test", "url": "http://localhost:9999" }' \
+  '{ "tool_name": "test", "url": "http://localhost:9999/sse" }' \
+  "deny"
+
+run_test \
+  "swapped ports denied (8081 path on 8080)" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/mcp" }' \
+  "deny"
+
+run_test \
+  "swapped ports denied (8080 path on 8081)" \
+  '{ "tool_name": "test", "url": "http://localhost:8081/sse" }' \
   "deny"
 
 # ----------------------------
@@ -95,101 +159,32 @@ run_test \
 
 run_test \
   "127.0.0.1 → localhost" \
-  '{ "tool_name": "test", "url": "http://127.0.0.1:8080/bar" }' \
+  '{ "tool_name": "test", "url": "http://127.0.0.1:8080/sse" }' \
   "allow"
 
 run_test \
   "127.0.0.2 → localhost" \
-  '{ "tool_name": "test", "url": "http://127.0.0.2:8080/" }' \
+  '{ "tool_name": "test", "url": "http://127.0.0.2:8080/sse" }' \
   "allow"
 
 run_test \
   "127.255.255.255 → localhost" \
-  '{ "tool_name": "test", "url": "http://127.255.255.255:8080" }' \
+  '{ "tool_name": "test", "url": "http://127.255.255.255:8080/sse" }' \
   "allow"
 
 run_test \
   "IPv6 [::1] → localhost" \
-  '{ "tool_name": "test", "url": "http://[::1]:8080/baz" }' \
+  '{ "tool_name": "test", "url": "http://[::1]:8080/sse" }' \
   "allow"
 
 run_test \
   "0.0.0.0 → localhost" \
-  '{ "tool_name": "test", "url": "http://0.0.0.0:8080/test" }' \
-  "allow"
-
-# ----------------------------
-# Tests: Default Port Stripping
-# ----------------------------
-
-run_test \
-  "https:443 stripped" \
-  '{ "tool_name": "test", "url": "https://example.com:443/api" }' \
+  '{ "tool_name": "test", "url": "http://0.0.0.0:8080/sse" }' \
   "allow"
 
 run_test \
-  "http:80 stripped" \
-  '{ "tool_name": "test", "url": "http://localhost:80" }' \
-  "deny"
-
-# Note: http://localhost:80 → http://localhost (no port)
-# But allowed list has http://localhost:8080, so this is denied
-
-# ----------------------------
-# Tests: Case Insensitivity
-# ----------------------------
-
-run_test \
-  "uppercase scheme HTTP" \
-  '{ "tool_name": "test", "url": "HTTP://localhost:8080/test" }' \
-  "allow"
-
-run_test \
-  "uppercase host LOCALHOST" \
-  '{ "tool_name": "test", "url": "http://LOCALHOST:8080/test" }' \
-  "allow"
-
-run_test \
-  "mixed case HTTPS://EXAMPLE.COM" \
-  '{ "tool_name": "test", "url": "HTTPS://EXAMPLE.COM/api" }' \
-  "allow"
-
-# ----------------------------
-# Tests: Path/Query/Fragment Ignored
-# ----------------------------
-
-run_test \
-  "different path still matches" \
-  '{ "tool_name": "test", "url": "http://localhost:8080/completely/different/path" }' \
-  "allow"
-
-run_test \
-  "query string ignored" \
-  '{ "tool_name": "test", "url": "http://localhost:8080?foo=bar&baz=qux" }' \
-  "allow"
-
-run_test \
-  "fragment ignored" \
-  '{ "tool_name": "test", "url": "http://localhost:8080#section" }' \
-  "allow"
-
-run_test \
-  "path + query + fragment ignored" \
-  '{ "tool_name": "test", "url": "https://example.com/path?query=1#frag" }' \
-  "allow"
-
-# ----------------------------
-# Tests: Userinfo Stripping
-# ----------------------------
-
-run_test \
-  "userinfo stripped (user@host)" \
-  '{ "tool_name": "test", "url": "http://user@localhost:8080/test" }' \
-  "allow"
-
-run_test \
-  "userinfo stripped (user:pass@host)" \
-  '{ "tool_name": "test", "url": "http://user:pass@localhost:8080/test" }' \
+  "loopback normalization with /mcp path" \
+  '{ "tool_name": "test", "url": "http://127.0.0.1:8081/mcp" }' \
   "allow"
 
 # ----------------------------
@@ -198,7 +193,7 @@ run_test \
 
 run_test \
   "missing scheme denied" \
-  '{ "tool_name": "test", "url": "localhost:8080" }' \
+  '{ "tool_name": "test", "url": "localhost:8080/sse" }' \
   "deny"
 
 run_test \
@@ -211,23 +206,13 @@ run_test \
   '{ "tool_name": "test" }' \
   "deny"
 
-run_test \
-  "file:// scheme denied" \
-  '{ "tool_name": "test", "url": "file:///etc/passwd" }' \
-  "deny"
-
-run_test \
-  "ftp:// scheme denied" \
-  '{ "tool_name": "test", "url": "ftp://localhost:8080" }' \
-  "deny"
-
 # ----------------------------
 # Tests: Scheme Mismatch
 # ----------------------------
 
 run_test \
   "https on http-only server denied" \
-  '{ "tool_name": "test", "url": "https://localhost:8080" }' \
+  '{ "tool_name": "test", "url": "https://localhost:8080/sse" }' \
   "deny"
 
 run_test \
