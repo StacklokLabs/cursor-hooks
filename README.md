@@ -1,12 +1,12 @@
-# Cursor Hooks: ToolHive MCP Governance
+# Cursor Hooks: Stacklok MCP Governance
 
-A [Cursor hook](https://cursor.com/docs/agent/hooks) that restricts MCP (Model Context Protocol) calls to only servers managed by [ToolHive](https://github.com/stacklok/toolhive).
+A [Cursor hook](https://cursor.com/docs/agent/hooks) that restricts MCP (Model Context Protocol) calls to only servers managed by [ToolHive](https://github.com/stacklok/toolhive), Stacklok's MCP Platform.
 
-## Why ToolHive
+## Why Stacklok
 
 MCP adoption spreads organically: MCP configurations get shared, copied from READMEs, and rarely cleaned up. Security teams lose visibility into what's connected and what data is flowing where causing security risks and compliance headaches.
 
-[ToolHive](https://github.com/stacklok/toolhive) is an open-source platform that brings enterprise-grade security to MCP deployment. It provides a curated registry of approved servers, isolated container runtimes, centralized policy enforcement, and audit logging—without blocking developers from using the tools they need.
+[ToolHive](https://github.com/stacklok/toolhive) is Stacklok's open-source platform that brings enterprise-grade security to MCP deployment. It provides a curated registry of approved servers, isolated container runtimes, centralized policy enforcement, and audit logging—without blocking developers from using the tools they need.
 
 This hook is the Cursor integration. It intercepts every MCP call before execution and verifies the target server is ToolHive-managed. Unauthorized servers are blocked with a clear error message.
 
@@ -46,12 +46,12 @@ This will:
 Run the unit tests (mocks the `thv` CLI):
 
 ```bash
-./tests/toolhive-hook-test.sh
+./tests/stacklok-hook-test.sh
 ```
 
 ## How it works
 
-The hook (`hooks/toolhive-hook.sh`):
+The hook (`hooks/stacklok-hook.sh`):
 
 1. Receives MCP call details as JSON via stdin
 2. Extracts the target URL

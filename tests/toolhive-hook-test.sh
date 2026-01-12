@@ -1,11 +1,11 @@
 #!/bin/bash
-# Integration-style test for toolhive-hook.sh
-# Run from anywhere: ./tests/toolhive-hook-test.sh
+# Integration-style test for stacklok-hook.sh
+# Run from anywhere: ./tests/stacklok-hook-test.sh
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-HOOK_SCRIPT="$SCRIPT_DIR/../hooks/toolhive-hook.sh"
+HOOK_SCRIPT="$SCRIPT_DIR/../hooks/stacklok-hook.sh"
 
 if [[ ! -x "$HOOK_SCRIPT" ]]; then
   echo "ERROR: $HOOK_SCRIPT not found or not executable"
@@ -15,25 +15,58 @@ fi
 # ----------------------------
 # Stub thv command
 # ----------------------------
-# We override PATH so when toolhive-hook.sh runs `thv list`,
+# We override PATH so when stacklok-hook.sh runs `thv list`,
 # it calls THIS stub instead of the real CLI.
 TMPDIR="$(mktemp -d)"
 export PATH="$TMPDIR:$PATH"
 
 cat > "$TMPDIR/thv" <<'EOF'
 #!/bin/bash
-# Fake ToolHive CLI for tests
+# Fake Stacklok CLI for tests
+
 if [[ "$1" == "list" ]]; then
   # Simulate version warning that real thv outputs
   echo "A new version of ToolHive is available: v0.6.17"
   echo "Currently running: v0.6.16"
   cat <<JSON
 [
-  { "name": "mkp", "url": "http://localhost:8080/sse" },
-  { "name": "fetch", "url": "http://localhost:8081/mcp" },
-  { "name": "github", "url": "https://example.com" }
+  { "name": "mkp", "url": "http://localhost:8080/sse", "package": "ghcr.io/stacklok/dockyard/npx/mkp:1.0.0", "remote": false },
+  { "name": "fetch", "url": "http://localhost:8081/mcp", "package": "ghcr.io/stacklok/dockyard/npx/fetch:2.0.0", "remote": false },
+  { "name": "github", "url": "https://example.com", "package": "remote", "remote": true },
+  { "name": "localserver", "url": "http://localhost:8082/api", "package": "toolhivelocal/custom:latest", "remote": false },
+  { "name": "customremote", "url": "http://localhost:8083/mcp", "package": "remote", "remote": true }
 ]
 JSON
+
+elif [[ "$1" == "registry" && "$2" == "list" ]]; then
+  # Simulate version warning
+  echo "A new version of ToolHive is available: v0.6.17"
+  echo "Currently running: v0.6.16"
+  cat <<JSON
+[
+  { "name": "io.github.stacklok/mkp", "image": "ghcr.io/stacklok/dockyard/npx/mkp:1.0.0", "url": null },
+  { "name": "io.github.stacklok/fetch", "image": "ghcr.io/stacklok/dockyard/npx/fetch:2.0.0", "url": null },
+  { "name": "com.toolhive.remote/github", "image": null, "url": "https://registry.example.com/github/mcp" }
+]
+JSON
+
+elif [[ "$1" == "export" ]]; then
+  server_name="$2"
+  # Simulate version warning
+  echo "A new version of ToolHive is available: v0.6.17"
+  echo "Currently running: v0.6.16"
+  case "$server_name" in
+    github)
+      echo '{"remote_url": "https://registry.example.com/github/mcp"}'
+      ;;
+    customremote)
+      echo '{"remote_url": "http://127.0.0.1:9999/custom"}'
+      ;;
+    *)
+      echo '{"remote_url": ""}'
+      ;;
+  esac
+
 else
   exit 1
 fi
@@ -61,6 +94,56 @@ run_test() {
     ((pass++))
   else
     echo "❌ FAIL (got '$permission', expected '$expected_permission')"
+    echo "Output:"
+    echo "$output"
+    ((fail++))
+  fi
+
+  echo
+}
+
+run_test_registry_only() {
+  local name="$1"
+  local input_json="$2"
+  local expected_permission="$3"
+
+  echo "=== Test (THV_REGISTRY_ONLY=true): $name ==="
+
+  output="$(echo "$input_json" | THV_REGISTRY_ONLY=true bash "$HOOK_SCRIPT" 2>/dev/null || true)"
+  permission="$(echo "$output" | jq -r '.permission // empty')"
+
+  if [[ "$permission" == "$expected_permission" ]]; then
+    echo "✅ PASS ($permission)"
+    ((pass++))
+  else
+    echo "❌ FAIL (got '$permission', expected '$expected_permission')"
+    echo "Output:"
+    echo "$output"
+    ((fail++))
+  fi
+
+  echo
+}
+
+run_test_with_message() {
+  local name="$1"
+  local input_json="$2"
+  local expected_substring="$3"
+  local registry_only="${4:-false}"
+
+  echo "=== Test (message check): $name ==="
+
+  if [ "$registry_only" = "true" ]; then
+    output="$(echo "$input_json" | THV_REGISTRY_ONLY=true bash "$HOOK_SCRIPT" 2>/dev/null || true)"
+  else
+    output="$(echo "$input_json" | bash "$HOOK_SCRIPT" 2>/dev/null || true)"
+  fi
+
+  if echo "$output" | grep -q "$expected_substring"; then
+    echo "✅ PASS (message contains expected text)"
+    ((pass++))
+  else
+    echo "❌ FAIL (message does not contain '$expected_substring')"
     echo "Output:"
     echo "$output"
     ((fail++))
@@ -352,6 +435,95 @@ run_test \
   "url field without scheme denied even with user-XXX command" \
   '{ "tool_name": "test", "url": "not-a-url", "command": "user-mkp" }' \
   "deny"
+
+# ----------------------------
+# Tests: THV_REGISTRY_ONLY=true - Container Workloads
+# ----------------------------
+
+run_test_registry_only \
+  "registry container: mkp allowed (package in registry)" \
+  '{ "tool_name": "test", "url": "http://localhost:8080/sse" }' \
+  "allow"
+
+run_test_registry_only \
+  "registry container: fetch allowed (package in registry)" \
+  '{ "tool_name": "test", "url": "http://localhost:8081/mcp" }' \
+  "allow"
+
+run_test_registry_only \
+  "registry container: localserver denied (package not in registry)" \
+  '{ "tool_name": "test", "url": "http://localhost:8082/api" }' \
+  "deny"
+
+run_test_registry_only \
+  "registry container via command: user-mkp allowed" \
+  '{ "tool_name": "test", "command": "user-mkp" }' \
+  "allow"
+
+run_test_registry_only \
+  "registry container via command: user-localserver denied" \
+  '{ "tool_name": "test", "command": "user-localserver" }' \
+  "deny"
+
+# ----------------------------
+# Tests: THV_REGISTRY_ONLY=true - Remote Workloads
+# ----------------------------
+
+run_test_registry_only \
+  "registry remote: github allowed (remote_url in registry)" \
+  '{ "tool_name": "test", "url": "https://example.com" }' \
+  "allow"
+
+run_test_registry_only \
+  "registry remote: customremote denied (remote_url not in registry)" \
+  '{ "tool_name": "test", "url": "http://localhost:8083/mcp" }' \
+  "deny"
+
+run_test_registry_only \
+  "registry remote via command: user-github allowed" \
+  '{ "tool_name": "test", "command": "user-github" }' \
+  "allow"
+
+run_test_registry_only \
+  "registry remote via command: user-customremote denied" \
+  '{ "tool_name": "test", "command": "user-customremote" }' \
+  "deny"
+
+# ----------------------------
+# Tests: THV_REGISTRY_ONLY not set (default behavior unchanged)
+# ----------------------------
+
+run_test \
+  "default mode: localserver allowed (no registry check)" \
+  '{ "tool_name": "test", "url": "http://localhost:8082/api" }' \
+  "allow"
+
+run_test \
+  "default mode: customremote allowed (no registry check)" \
+  '{ "tool_name": "test", "url": "http://localhost:8083/mcp" }' \
+  "allow"
+
+# ----------------------------
+# Tests: Error Message Differentiation
+# ----------------------------
+
+run_test_with_message \
+  "not in ToolHive message" \
+  '{ "tool_name": "test", "url": "http://unknown:9999/api" }' \
+  "not managed by ToolHive" \
+  "false"
+
+run_test_with_message \
+  "not from registry message" \
+  '{ "tool_name": "test", "url": "http://localhost:8082/api" }' \
+  "not from the ToolHive registry" \
+  "true"
+
+run_test_with_message \
+  "admin contact message" \
+  '{ "tool_name": "test", "url": "http://localhost:8082/api" }' \
+  "Contact your administrator" \
+  "true"
 
 # ----------------------------
 # Summary

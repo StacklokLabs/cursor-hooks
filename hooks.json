@@ -2,7 +2,7 @@
   "version": 1,
   "hooks": {
     "beforeMCPExecution": [
-      {"command": "~/.cursor/hooks/toolhive-hook.sh"}
+      {"command": "~/.cursor/hooks/stacklok-hook.sh"}
     ]
   }
 }

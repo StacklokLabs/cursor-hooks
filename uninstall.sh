@@ -2,7 +2,7 @@
 # Uninstall ToolHive MCP governance hook for Cursor
 set -euo pipefail
 
-HOOK_NAME="toolhive-hook.sh"
+HOOK_NAME="stacklok-hook.sh"
 
 CURSOR_DIR="$HOME/.cursor"
 HOOKS_DIR="$CURSOR_DIR/hooks"
@@ -15,7 +15,7 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m' # No Color
 
-echo "Uninstalling ToolHive MCP governance hook..."
+echo "Uninstalling Stacklok MCP governance hook..."
 echo
 
 # Remove hook script
@@ -49,7 +49,7 @@ if [[ -f "$HOOKS_JSON" ]]; then
         fi
     else
         echo -e "${YELLOW}Warning: jq not found, cannot update $HOOKS_JSON${NC}"
-        echo "Please manually remove the toolhive-hook entry from $HOOKS_JSON"
+        echo "Please manually remove the stacklok-hook entry from $HOOKS_JSON"
     fi
 else
     echo "No hooks.json found at $HOOKS_JSON"
