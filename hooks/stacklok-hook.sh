@@ -233,9 +233,9 @@ else
     if [ "$REGISTRY_DENIED" = true ]; then
         # Workload is in ToolHive but not from registry
         if [ -n "$COMMAND" ]; then
-            OUTPUT="{\"permission\": \"deny\", \"user_message\": \"MCP call to '$TOOL_NAME' blocked: server '$COMMAND' is not from Stacklok's ToolHive registry. Contact your administrator to add '$MATCHED_NAME' to the approved registry.\", \"agent_message\": \"This MCP server is managed by ToolHive but is not from the official registry. Only registry-sourced servers are allowed when THV_REGISTRY_ONLY is enabled.\"}"
+            OUTPUT="{\"permission\": \"deny\", \"user_message\": \"MCP call to '$TOOL_NAME' blocked: server '$COMMAND' is not from the configured ToolHive registry. Contact your administrator to add '$MATCHED_NAME' to the registry.\", \"agent_message\": \"This MCP server is managed by ToolHive but is not from the configured registry. Only registry-sourced servers are allowed when THV_REGISTRY_ONLY is enabled.\"}"
         else
-            OUTPUT="{\"permission\": \"deny\", \"user_message\": \"MCP call to '$TOOL_NAME' blocked: server at '$CALL_URL' is not from Stacklok's ToolHive registry. Contact your administrator to add '$MATCHED_NAME' to the approved registry.\", \"agent_message\": \"This MCP server is managed by ToolHive but is not from the official registry. Only registry-sourced servers are allowed when THV_REGISTRY_ONLY is enabled.\"}"
+            OUTPUT="{\"permission\": \"deny\", \"user_message\": \"MCP call to '$TOOL_NAME' blocked: server at '$CALL_URL' is not from the configured ToolHive registry. Contact your administrator to add '$MATCHED_NAME' to the registry.\", \"agent_message\": \"This MCP server is managed by ToolHive but is not from the configured registry. Only registry-sourced servers are allowed when THV_REGISTRY_ONLY is enabled.\"}"
         fi
     elif [ -n "$COMMAND" ]; then
         OUTPUT="{\"permission\": \"deny\", \"user_message\": \"MCP call to '$TOOL_NAME' blocked: server '$COMMAND' is not managed by Stacklok's ToolHive.\", \"agent_message\": \"This MCP server is not registered with ToolHive. Only ToolHive-managed MCP servers are allowed.\"}"

@@ -510,13 +510,13 @@ run_test \
 run_test_with_message \
   "not in ToolHive message" \
   '{ "tool_name": "test", "url": "http://unknown:9999/api" }' \
-  "not managed by ToolHive" \
+  "is not managed by" \
   "false"
 
 run_test_with_message \
   "not from registry message" \
   '{ "tool_name": "test", "url": "http://localhost:8082/api" }' \
-  "not from the ToolHive registry" \
+  "not from the configured ToolHive registry" \
   "true"
 
 run_test_with_message \

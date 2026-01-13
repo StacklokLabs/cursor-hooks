@@ -15,9 +15,10 @@ This hook is the Cursor integration. It intercepts every MCP call before executi
 When Cursor's agent attempts to make an MCP call, this hook:
 
 1. Intercepts the call before execution
-2. Checks if the target URL is registered with ToolHive
-3. Allows managed servers, denies everything else
-4. Returns a helpful message to both the user and the agent
+2. Checks if the target server is managed by ToolHive
+3. Optionally validates the server is from the configured ToolHive registry (registry-only mode)
+4. Allows approved servers, denies everything else
+5. Returns a helpful message to both the user and the agent
 
 ## Prerequisites
 
@@ -34,6 +35,16 @@ This will:
 1. Copy the hook to `~/.cursor/hooks/`
 2. Configure `~/.cursor/hooks.json`
 3. Remind you to restart Cursor
+
+### Registry-Only Mode
+
+For enterprise environments that want to restrict MCP servers to only those from the configured ToolHive registry:
+
+```bash
+./install.sh --registry-only
+```
+
+This blocks custom/local servers that aren't in the registry, even if they're managed by ToolHive. Users attempting to use non-registry servers will see a message directing them to contact their administrator.
 
 ## Uninstallation
 
@@ -54,7 +65,23 @@ Run the unit tests (mocks the `thv` CLI):
 The hook (`hooks/stacklok-hook.sh`):
 
 1. Receives MCP call details as JSON via stdin
-2. Extracts the target URL
+2. Extracts the target URL or command
 3. Queries `thv list` to get allowed MCP server URLs
-4. Normalizes URLs (handles localhost/127.0.0.1/::1 equivalence, default ports)
-5. Returns `{"permission": "allow"}` or `{"permission": "deny", ...}`
+4. Normalizes URLs (handles localhost/127.0.0.1/::1 equivalence)
+5. If `THV_REGISTRY_ONLY=true`, validates the server is from the configured ToolHive registry
+6. Returns `{"permission": "allow"}` or `{"permission": "deny", ...}`
+
+## Configuration
+
+### Environment Variable
+
+You can also enable registry-only mode manually by setting the `THV_REGISTRY_ONLY` environment variable:
+
+```bash
+THV_REGISTRY_ONLY=true ~/.cursor/hooks/stacklok-hook.sh
+```
+
+| Mode | Behavior |
+|------|----------|
+| Default (`THV_REGISTRY_ONLY` unset or `false`) | Allows any ToolHive-managed server |
+| Registry-only (`THV_REGISTRY_ONLY=true`) | Only allows servers from the configured ToolHive registry |

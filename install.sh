@@ -29,7 +29,7 @@ for arg in "$@"; do
             echo "Usage: $0 [OPTIONS]"
             echo
             echo "Options:"
-            echo "  --registry-only   Only allow MCP servers from the ToolHive registry"
+            echo "  --registry-only   Only allow MCP servers from the configured ToolHive registry"
             echo "                    (blocks custom/local servers not in the registry)"
             echo "  --help, -h        Show this help message"
             exit 0
@@ -117,7 +117,7 @@ echo "  3. MCP calls will now be validated against ToolHive"
 if [ "$REGISTRY_ONLY" = true ]; then
     echo
     echo -e "${YELLOW}Registry-only mode:${NC}"
-    echo "  - Only MCP servers from the ToolHive registry are allowed"
+    echo "  - Only MCP servers from the configured ToolHive registry are allowed"
     echo "  - Custom/local servers will be blocked"
     echo "  - To allow a blocked server, contact your administrator"
 fi
