@@ -23,7 +23,6 @@ for arg in "$@"; do
     case $arg in
         --registry-only)
             REGISTRY_ONLY=true
-            shift
             ;;
         --help|-h)
             echo "Usage: $0 [OPTIONS]"

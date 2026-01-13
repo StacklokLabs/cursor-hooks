@@ -31,8 +31,8 @@ if [[ -f "$HOOKS_JSON" ]]; then
     if command -v jq &> /dev/null; then
         EXISTING=$(cat "$HOOKS_JSON")
 
-        # Remove our hook from beforeMCPExecution array
-        UPDATED=$(echo "$EXISTING" | jq "del(.hooks.beforeMCPExecution[] | select(.command == \"$HOOK_TARGET\"))")
+        # Remove our hook from beforeMCPExecution array (use contains() to match with or without env var prefix)
+        UPDATED=$(echo "$EXISTING" | jq "del(.hooks.beforeMCPExecution[] | select(.command | contains(\"$HOOK_TARGET\")))")
 
         # Check if beforeMCPExecution is now empty and remove it
         if echo "$UPDATED" | jq -e '.hooks.beforeMCPExecution == []' > /dev/null 2>&1; then
