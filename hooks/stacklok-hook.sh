@@ -246,5 +246,5 @@ else
     log "Output: $OUTPUT"
     log "=== Hook finished ==="
     echo "$OUTPUT"
-    exit 1
+    exit 0
 fi
